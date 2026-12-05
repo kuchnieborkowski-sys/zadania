@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v4';
+const WERSJA_APLIKACJI = 'zadania-v5';
 const KLUCZ = 'zadania_tel_v1';
 const $ = s => document.querySelector(s);
 
@@ -45,6 +45,7 @@ function sortuj(a, b) {
     : a.data.localeCompare(b.data));
 }
 
+let kto = localStorage.getItem(KLUCZ + '_kto') || '';   // zaznaczona osoba (pusto = szef)
 let alarmy = [];            // alarmy zadania w formularzu
 let edytowane = null;       // id edytowanego (jeszcze niewysłanego) zadania
 
@@ -53,27 +54,21 @@ function dodajAlarm(a) {
   alarmy.push(a); alarmy.sort(sortuj); rysujAlarmy();
 }
 function rysujAlarmy() {
+  document.querySelectorAll('#szybkieDni button[data-dni]').forEach(b => b.classList.toggle('akt', alarmy.some(a => a.typ === 'dni' && a.co === +b.dataset.dni)));
   $('#alarmyLista').innerHTML = alarmy.map((a, i) =>
     `<span class="znacznik">${cykliczny(a) ? '↻ ' : ''}${esc(opisAlarmu(a))}<button type="button" data-x="${i}" aria-label="Usuń alarm">×</button></span>`).join('');
 }
-$('#btnDodajAlarm').onclick = () => {
-  const data = $('#nowaData').value; if (!data) return toast('Wybierz datę alarmu.', true);
-  dodajAlarm({ data }); $('#nowaData').value = '';
-};
-// powtarzanie co N dni: pierwszy termin w wybranej dacie (bez niej – dziś), potem co N dni
-function dodajCoDni(co) {
-  if (!(co >= 1 && co <= 365)) return toast('Podaj liczbę dni od 1 do 365.', true);
-  dodajAlarm({ typ: 'dni', co, start: $('#nowaData').value || dzisiaj() });
-}
+// alarm: tylko „co 1 dzień” albo „co 3 dni” (od dziś); drugi dotyk tego samego – usuwa
 $('#szybkieDni').addEventListener('click', e => {
   const b = e.target.closest('button[data-dni]'); if (!b) return;
-  dodajCoDni(+b.dataset.dni);
-});
-$('#btnDniWlasne').onclick = () => { dodajCoDni(parseInt($('#dniWlasne').value, 10)); $('#dniWlasne').value = ''; };
-$('#szybkie').addEventListener('click', e => {
-  const b = e.target.closest('button[data-mies]'); if (!b) return;
-  const co = +b.dataset.mies, start = plusMiesiecy($('#nowaData').value || dzisiaj(), co);
-  dodajAlarm($('#powtarzaj').checked ? { typ: 'okres', co, start } : { data: start });
+  const co = +b.dataset.dni;
+  alarmy = (alarmy.length === 1 && alarmy[0].typ === 'dni' && alarmy[0].co === co) ? [] : [{ typ: 'dni', co, start: dzisiaj() }];
+  rysujAlarmy();
+});function rysujKto() { document.querySelectorAll('#osoby button').forEach(b => b.classList.toggle('akt', b.dataset.osoba === kto)); }
+$('#osoby').addEventListener('click', e => {
+  const b = e.target.closest('button[data-osoba]'); if (!b) return;
+  kto = kto === b.dataset.osoba ? '' : b.dataset.osoba;
+  localStorage.setItem(KLUCZ + '_kto', kto); rysujKto();
 });
 $('#alarmyLista').addEventListener('click', e => {
   const b = e.target.closest('[data-x]'); if (!b) return;
@@ -83,15 +78,14 @@ $('#alarmyLista').addEventListener('click', e => {
 // ---------- formularz i lista ----------
 function czysc() {
   edytowane = null; alarmy = [];
-  $('#nazwa').value = ''; $('#tresc').value = ''; $('#nowaData').value = ''; $('#dniWlasne').value = '';
-  $('#powtarzaj').checked = false;
+  $('#nazwa').value = ''; $('#tresc').value = ''; 
   $('#tytulFormularza').textContent = 'Nowe zadanie'; $('#btnZapisz').textContent = 'Dodaj zadanie'; $('#btnAnuluj').hidden = true;
   rysujAlarmy();
 }
 $('#btnZapisz').onclick = () => {
   const nazwa = $('#nazwa').value.trim();
   if (!nazwa) { $('#nazwa').focus(); return toast('Wpisz nazwę zadania.', true); }
-  const rekord = { nazwa, tresc: $('#tresc').value, alarmy: alarmy.map(a => ({ ...a })) };
+  const rekord = { nazwa, tresc: $('#tresc').value, alarmy: alarmy.map(a => ({ ...a })), autor: kto };
   if (edytowane) Object.assign(lista.find(z => z.id === edytowane), rekord);
   else lista.unshift({ id: nowyId(), ...rekord, utworzono: new Date().toISOString(), wyslano: null });
   zapisz(); toast(edytowane ? 'Zapisano zmiany.' : 'Dodano zadanie.'); czysc(); rysujListe();
@@ -99,14 +93,16 @@ $('#btnZapisz').onclick = () => {
 $('#btnAnuluj').onclick = czysc;
 
 function rysujListe() {
-  const doWyslania = lista.filter(z => !z.wyslano).length;
-  $('#btnWyslij').textContent = doWyslania ? `Wyślij do komputera (${doWyslania})` : 'Wyślij do komputera';
-  $('#btnWyslij').disabled = !doWyslania;
-  $('#pusto').hidden = lista.length > 0;
+  const dw = lista.filter(z => !z.wyslano && !z.autor).length, dp = lista.filter(z => !z.wyslano && z.autor).length;
+  $('#btnWyslij').textContent = dw ? `Wyślij do komputera (${dw})` : 'Wyślij do komputera';
+  $('#btnWyslij').disabled = !dw;
+  $('#btnWyslijPrac').hidden = !dp;
+  $('#btnWyslijPrac').textContent = `Wyślij zadania pracowników (${dp})`;  $('#pusto').hidden = lista.length > 0;
   $('#btnUsunWyslane').hidden = !lista.some(z => z.wyslano);
   $('#lista').innerHTML = lista.map(z => `
     <div class="karta zadanie" data-id="${z.id}">
       <div class="nazwa">${esc(z.nazwa)}</div>
+      ${z.autor ? `<div class="autor">Wstawił: ${esc(z.autor)}</div>` : ''}
       ${z.tresc ? `<div class="tresc">${esc(z.tresc)}</div>` : ''}
       ${(z.alarmy || []).map(a => `<div class="alarm">⏰ ${esc(opisAlarmu(a))}</div>`).join('')}
       <div class="stan ${z.wyslano ? 'wys' : 'do'}">${z.wyslano ? 'wysłane ' + esc(plData(z.wyslano.slice(0, 10))) : 'do wysłania'}</div>
@@ -123,7 +119,7 @@ $('#lista').addEventListener('click', e => {
     if (!confirm(`Usunąć zadanie „${z.nazwa}”?${z.wyslano ? '\n\nW panelu na komputerze zostanie.' : '\n\nNie zostało jeszcze wysłane do komputera.'}`)) return;
     lista = lista.filter(x => x.id !== z.id); zapisz(); if (edytowane === z.id) czysc(); rysujListe();
   } else if (b.dataset.edytuj !== undefined) {
-    edytowane = z.id; alarmy = (z.alarmy || []).map(a => ({ ...a })).sort(sortuj);
+    edytowane = z.id; kto = z.autor || ''; rysujKto(); alarmy = (z.alarmy || []).map(a => ({ ...a })).sort(sortuj);
     $('#nazwa').value = z.nazwa; $('#tresc').value = z.tresc || '';
     $('#tytulFormularza').textContent = 'Edycja zadania'; $('#btnZapisz').textContent = 'Zapisz zmiany'; $('#btnAnuluj').hidden = false;
     rysujAlarmy(); window.scrollTo({ top: 0, behavior: 'smooth' }); $('#nazwa').focus();
@@ -136,40 +132,34 @@ $('#btnUsunWyslane').onclick = () => {
 };
 
 // ---------- wysyłanie ----------
-async function wyslij() {
-  const zadania = lista.filter(z => !z.wyslano);
+async function wyslij(pracownicy) {
+  const zadania = lista.filter(z => !z.wyslano && !!z.autor === pracownicy);
   if (!zadania.length) return;
   const teraz = new Date();
-  const imie = ($('#imie').value || '').trim();
-  const dane = { typ: 'zadania_telefon', wersja: 1, wyslano: teraz.toISOString(), autor: imie,
-    zadania: zadania.map(z => ({ id: z.id, nazwa: z.nazwa, tresc: z.tresc, alarmy: z.alarmy || [], utworzono: z.utworzono })) };
+  const dane = { typ: 'zadania_telefon', wersja: 1, wyslano: teraz.toISOString(),
+    zadania: zadania.map(z => ({ id: z.id, autor: z.autor || '', nazwa: z.nazwa, tresc: z.tresc, alarmy: z.alarmy || [], utworzono: z.utworzono })) };
   const nazwaPliku = `Zadania_${dzisiaj()}_${p2(teraz.getHours())}${p2(teraz.getMinutes())}${p2(teraz.getSeconds())}.zadania.txt`;
   const plik = new File([JSON.stringify(dane, null, 1)], nazwaPliku, { type: 'text/plain' });
   const oznacz = () => { const t = teraz.toISOString(); zadania.forEach(z => z.wyslano = t); zapisz(); rysujListe(); };
   try {
     if (navigator.canShare && navigator.canShare({ files: [plik] })) {
       await navigator.share({ files: [plik], title: 'Zadania (' + zadania.length + ')' });
-      oznacz(); toast(`Wysłano. Zapisz plik w Dysku Google w folderze „${folderDocelowy()}”.`);
+      oznacz(); toast(`Wysłano. Zapisz plik w Dysku Google w folderze „${folderDocelowy(pracownicy)}”.`);
       return;
     }
   } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a');                    // bez udostępniania – zwykłe pobranie pliku
   a.href = URL.createObjectURL(plik); a.download = plik.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  oznacz(); toast('Zapisano plik ' + plik.name + ` (Pobrane). Przenieś go do folderu „${folderDocelowy()}” na Dysku Google.`);
+  oznacz(); toast('Zapisano plik ' + plik.name + ` (Pobrane). Przenieś go do folderu „${folderDocelowy(pracownicy)}” na Dysku Google.`);
 }
-// szef zapisuje w swoim folderze, pracownik (ma wpisane imię) w folderze udostępnionym szefowi
-const folderDocelowy = () => ($('#imie').value || '').trim() ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
-$('#imie').value = localStorage.getItem(KLUCZ + '_imie') || '';
-$('#imie').addEventListener('input', () => { localStorage.setItem(KLUCZ + '_imie', $('#imie').value.trim()); pokazZespol(); });
+const folderDocelowy = pracownicy => pracownicy ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
 
 // ---------- zadania zespołu (tylko na telefonie pracownika; plik robi panel w folderze udostępnionym pracownikom) ----------
 const KLUCZ_ZESPOL = KLUCZ + '_zespol';
 let zespol = (() => { try { return JSON.parse(localStorage.getItem(KLUCZ_ZESPOL) || 'null') || { wczytano: '', zadania: [] }; } catch (e) { return { wczytano: '', zadania: [] }; } })();
 const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
 function pokazZespol() {
-  const pracownik = !!($('#imie').value || '').trim();
-  $('#zespol').hidden = !pracownik;
   $('#zespolStan').textContent = zespol.wczytano ? `– wczytano ${plData(zespol.wczytano.slice(0, 10))}, zadań: ${zespol.zadania.length}` : '– jeszcze nie wczytano';
   $('#zespolLista').innerHTML = zespol.zadania.map(z =>
     `<div class="zadanie-zesp"><b>${esc(z.autor || '')}</b> ${esc(z.nazwa)}${z.tresc ? `<div class="tresc">${esc(z.tresc)}</div>` : ''}</div>`).join('')
@@ -193,14 +183,15 @@ function sprawdzPodobne() {
   const slowa = s => s.split(/[^a-z0-9]+/).filter(w => w.length >= 4).map(w => w.slice(0, 5));
   const jest = (a, b) => a && b && a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a) || slowa(a).some(w => slowa(b).includes(w)));
   const znalezione = n.length < 4 ? [] : [
-    ...(($('#imie').value || '').trim() ? zespol.zadania.filter(z => jest(n, normalizuj(z.nazwa))).map(z => `${z.autor ? '[' + z.autor + '] ' : ''}${z.nazwa}`) : []),
+    ...(zespol.zadania.filter(z => jest(n, normalizuj(z.nazwa))).map(z => `${z.autor ? '[' + z.autor + '] ' : ''}${z.nazwa}`)),
     ...lista.filter(z => z.id !== edytowane && jest(n, normalizuj(z.nazwa))).map(z => `${z.nazwa} (Twoje)`),
   ];
   el.hidden = !znalezione.length;
   el.textContent = znalezione.length ? 'Podobne zadanie już jest: ' + znalezione.slice(0, 3).join('; ') : '';
 }
 $('#nazwa').addEventListener('input', sprawdzPodobne);
-$('#btnWyslij').onclick = wyslij;
+$('#btnWyslij').onclick = () => wyslij(false);
+$('#btnWyslijPrac').onclick = () => wyslij(true);
 
 let zegarToast = null;
 function toast(t, blad = false) {
@@ -209,7 +200,7 @@ function toast(t, blad = false) {
 }
 
 // ---------- start ----------
-rysujAlarmy(); rysujListe(); pokazZespol();
+rysujAlarmy(); rysujKto(); rysujListe(); pokazZespol();
 $('#wersja').textContent = WERSJA_APLIKACJI;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
