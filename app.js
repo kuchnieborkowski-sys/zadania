@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v6';
+const WERSJA_APLIKACJI = 'zadania-v7';
 const KLUCZ = 'zadania_tel_v1';
 const $ = s => document.querySelector(s);
 
@@ -47,7 +47,7 @@ function sortuj(a, b) {
 
 let kto = localStorage.getItem(KLUCZ + '_kto') || '';   // zaznaczona osoba (pusto = szef)
 let alarmy = [];            // alarmy zadania w formularzu
-let edytowane = null;       // id edytowanego (jeszcze niewysłanego) zadania
+let rodzaj = '';            // Zamówić / Zrobić / Inne
 
 function dodajAlarm(a) {
   if (alarmy.some(x => klucz(x) === klucz(a))) { toast('Taki alarm już jest.'); return; }
@@ -75,29 +75,32 @@ $('#alarmyLista').addEventListener('click', e => {
   alarmy.splice(+b.dataset.x, 1); rysujAlarmy();
 });
 
-// ---------- formularz i lista ----------
+// ---------- formularz: rodzaj + treść + alarm + kto → Wyślij ----------
+function rysujRodzaj() { document.querySelectorAll('#rodzaje button').forEach(b => b.classList.toggle('akt', b.dataset.rodzaj === rodzaj)); }
+$('#rodzaje').addEventListener('click', e => {
+  const b = e.target.closest('button[data-rodzaj]'); if (!b) return;
+  rodzaj = rodzaj === b.dataset.rodzaj ? '' : b.dataset.rodzaj; rysujRodzaj();
+});
 function czysc() {
-  edytowane = null; alarmy = [];
-  $('#nazwa').value = ''; $('#tresc').value = ''; 
-  $('#tytulFormularza').textContent = 'Nowe zadanie'; $('#btnZapisz').textContent = 'Dodaj zadanie'; $('#btnAnuluj').hidden = true;
-  rysujAlarmy();
+  alarmy = []; rodzaj = ''; $('#tresc').value = '';
+  rysujAlarmy(); rysujRodzaj(); sprawdzPodobne();
 }
-$('#btnZapisz').onclick = () => {
-  const nazwa = $('#nazwa').value.trim();
-  if (!nazwa) { $('#nazwa').focus(); return toast('Wpisz nazwę zadania.', true); }
-  const rekord = { nazwa, tresc: $('#tresc').value, alarmy: alarmy.map(a => ({ ...a })), autor: kto };
-  if (edytowane) Object.assign(lista.find(z => z.id === edytowane), rekord);
-  else lista.unshift({ id: nowyId(), ...rekord, utworzono: new Date().toISOString(), wyslano: null });
-  zapisz(); toast(edytowane ? 'Zapisano zmiany.' : 'Dodano zadanie.'); czysc(); rysujListe();
+// nazwa zadania w panelu: „Zamówić – pierwsza linijka treści”
+function zloz(r, tresc) {
+  const pierwsza = tresc.split(/\r?\n/)[0].trim().slice(0, 60);
+  return r === 'Inne' ? pierwsza : `${r} – ${pierwsza}`;
+}
+$('#btnZapisz').onclick = async () => {
+  const tresc = $('#tresc').value.trim();
+  if (!rodzaj) return toast('Wybierz: Zamówić, Zrobić albo Inne.', true);
+  if (!tresc) { $('#tresc').focus(); return toast('Wpisz treść zadania.', true); }
+  const z = { id: nowyId(), nazwa: zloz(rodzaj, tresc), tresc, alarmy: alarmy.map(a => ({ ...a })), autor: kto, utworzono: new Date().toISOString(), wyslano: null };
+  if (await wyslij(z)) { lista.unshift(z); zapisz(); czysc(); rysujListe(); }
 };
-$('#btnAnuluj').onclick = czysc;
 
 function rysujListe() {
-  const dw = lista.filter(z => !z.wyslano && !z.autor).length, dp = lista.filter(z => !z.wyslano && z.autor).length;
-  $('#btnWyslij').textContent = dw ? `Wyślij do komputera (${dw})` : 'Wyślij do komputera';
-  $('#btnWyslij').disabled = !dw;
-  $('#btnWyslijPrac').hidden = !dp;
-  $('#btnWyslijPrac').textContent = `Wyślij zadania pracowników (${dp})`;  $('#pusto').hidden = lista.length > 0;
+  $('#pusto').hidden = lista.length > 0;
+  $('#naglWyslane').hidden = lista.length === 0;
   $('#btnUsunWyslane').hidden = !lista.some(z => z.wyslano);
   $('#lista').innerHTML = lista.map(z => `
     <div class="karta zadanie" data-id="${z.id}">
@@ -105,77 +108,56 @@ function rysujListe() {
       ${z.autor ? `<div class="autor">Wstawił: ${esc(z.autor)}</div>` : ''}
       ${z.tresc ? `<div class="tresc">${esc(z.tresc)}</div>` : ''}
       ${(z.alarmy || []).map(a => `<div class="alarm">⏰ ${esc(opisAlarmu(a))}</div>`).join('')}
-      <div class="stan ${z.wyslano ? 'wys' : 'do'}">${z.wyslano ? 'wysłane ' + esc(plData(z.wyslano.slice(0, 10))) : 'do wysłania'}</div>
-      <div class="przyciski">
-        ${z.wyslano ? '' : '<button class="link" data-edytuj>Edytuj</button>'}
-        <button class="link usun" data-usun>Usuń</button>
-      </div>
+      <div class="stan ${z.wyslano ? 'wys' : 'do'}">${z.wyslano ? 'wysłane ' + esc(plData(z.wyslano.slice(0, 10))) : 'niewysłane'}</div>
+      ${z.wyslano ? '' : '<div class="przyciski"><button class="link" data-wyslij>Wyślij</button></div>'}
     </div>`).join('');
 }
-$('#lista').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  const z = lista.find(x => x.id === b.closest('.zadanie').dataset.id); if (!z) return;
-  if (b.dataset.usun !== undefined) {
-    if (!confirm(`Usunąć zadanie „${z.nazwa}”?${z.wyslano ? '\n\nW panelu na komputerze zostanie.' : '\n\nNie zostało jeszcze wysłane do komputera.'}`)) return;
-    lista = lista.filter(x => x.id !== z.id); zapisz(); if (edytowane === z.id) czysc(); rysujListe();
-  } else if (b.dataset.edytuj !== undefined) {
-    edytowane = z.id; kto = z.autor || ''; rysujKto(); alarmy = (z.alarmy || []).map(a => ({ ...a })).sort(sortuj);
-    $('#nazwa').value = z.nazwa; $('#tresc').value = z.tresc || '';
-    $('#tytulFormularza').textContent = 'Edycja zadania'; $('#btnZapisz').textContent = 'Zapisz zmiany'; $('#btnAnuluj').hidden = false;
-    rysujAlarmy(); window.scrollTo({ top: 0, behavior: 'smooth' }); $('#nazwa').focus();
-  }
+$('#lista').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-wyslij]'); if (!b) return;
+  const z = lista.find(x => x.id === b.closest('.zadanie').dataset.id);
+  if (z && await wyslij(z)) { zapisz(); rysujListe(); }
 });
 $('#btnUsunWyslane').onclick = () => {
   const n = lista.filter(z => z.wyslano).length;
-  if (!confirm(`Usunąć z telefonu ${n} wysłanych zadań?\n\nW panelu na komputerze zostają.`)) return;
+  if (!confirm(`Usunąć z telefonu listę ${n} wysłanych zadań?\n\nW panelu na komputerze zostają.`)) return;
   lista = lista.filter(z => !z.wyslano); zapisz(); rysujListe();
 };
 
-// ---------- wysyłanie ----------
-async function wyslij(pracownicy) {
-  const zadania = lista.filter(z => !z.wyslano && !!z.autor === pracownicy);
-  if (!zadania.length) return;
+// ---------- wysyłanie jednego zadania ----------
+async function wyslij(z) {
   const teraz = new Date();
   const dane = { typ: 'zadania_telefon', wersja: 1, wyslano: teraz.toISOString(),
-    zadania: zadania.map(z => ({ id: z.id, autor: z.autor || '', nazwa: z.nazwa, tresc: z.tresc, alarmy: z.alarmy || [], utworzono: z.utworzono })) };
+    zadania: [{ id: z.id, autor: z.autor || '', nazwa: z.nazwa, tresc: z.tresc, alarmy: z.alarmy || [], utworzono: z.utworzono }] };
   const nazwaPliku = `Zadania_${dzisiaj()}_${p2(teraz.getHours())}${p2(teraz.getMinutes())}${p2(teraz.getSeconds())}.zadania.txt`;
   const plik = new File([JSON.stringify(dane, null, 1)], nazwaPliku, { type: 'text/plain' });
-  const oznacz = () => { const t = teraz.toISOString(); zadania.forEach(z => z.wyslano = t); zapisz(); rysujListe(); };
+  const gotowe = () => { z.wyslano = teraz.toISOString(); };
+  const folder = z.autor ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
   try {
     if (navigator.canShare && navigator.canShare({ files: [plik] })) {
-      await navigator.share({ files: [plik], title: 'Zadania (' + zadania.length + ')' });
-      oznacz(); toast(`Wysłano. Zapisz plik w Dysku Google w folderze „${folderDocelowy(pracownicy)}”.`);
-      return;
+      await navigator.share({ files: [plik], title: z.nazwa });
+      gotowe(); toast(`Wysłano. Zapisz plik na Dysku Google w folderze „${folder}”.`);
+      return true;
     }
-  } catch (e) { if (e.name === 'AbortError') return; }
+  } catch (e) { if (e.name === 'AbortError') return false; }
   const a = document.createElement('a');                    // bez udostępniania – zwykłe pobranie pliku
   a.href = URL.createObjectURL(plik); a.download = plik.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  oznacz(); toast('Zapisano plik ' + plik.name + ` (Pobrane). Przenieś go do folderu „${folderDocelowy(pracownicy)}” na Dysku Google.`);
+  gotowe(); toast('Zapisano plik ' + plik.name + ` (Pobrane). Przenieś go do folderu „${folder}” na Dysku Google.`);
+  return true;
 }
-const folderDocelowy = pracownicy => pracownicy ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
 
 // ---------- ostrzeżenie o podobnych zadaniach ----------
-const zespol = { zadania: [] };
 const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
-const pokazZespol = sprawdzPodobne;
-// ostrzeżenie o podobnym zadaniu (zespołu albo własnym), zanim się je doda
 function sprawdzPodobne() {
-  const n = normalizuj($('#nazwa').value), el = $('#podobne');
-  // podobne: jedna nazwa zawiera drugą albo mają wspólne słowo (min. 4 litery, porównywane po 5 pierwszych znakach – „zawiasy”/„zawiasów”)
+  const n = normalizuj($('#tresc').value.split(/\r?\n/)[0]), el = $('#podobne');
+  // podobne: jedna treść zawiera drugą albo mają wspólne słowo (min. 4 litery, po 5 pierwszych znakach)
   const slowa = s => s.split(/[^a-z0-9]+/).filter(w => w.length >= 4).map(w => w.slice(0, 5));
   const jest = (a, b) => a && b && a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a) || slowa(a).some(w => slowa(b).includes(w)));
-  const znalezione = n.length < 4 ? [] : [
-    ...(zespol.zadania.filter(z => jest(n, normalizuj(z.nazwa))).map(z => `${z.autor ? '[' + z.autor + '] ' : ''}${z.nazwa}`)),
-    ...lista.filter(z => z.id !== edytowane && jest(n, normalizuj(z.nazwa))).map(z => `${z.nazwa} (Twoje)`),
-  ];
+  const znalezione = n.length < 4 ? [] : lista.filter(z => jest(n, normalizuj((z.tresc || '').split(/\r?\n/)[0]))).map(z => z.nazwa);
   el.hidden = !znalezione.length;
-  el.textContent = znalezione.length ? 'Podobne zadanie już jest: ' + znalezione.slice(0, 3).join('; ') : '';
+  el.textContent = znalezione.length ? 'Podobne zadanie już wysłano: ' + znalezione.slice(0, 3).join('; ') : '';
 }
-$('#nazwa').addEventListener('input', sprawdzPodobne);
-$('#btnWyslij').onclick = () => wyslij(false);
-$('#btnWyslijPrac').onclick = () => wyslij(true);
-
+$('#tresc').addEventListener('input', sprawdzPodobne);
 let zegarToast = null;
 function toast(t, blad = false) {
   const el = $('#toast'); el.textContent = t; el.className = blad ? 'blad' : ''; el.hidden = false;
@@ -183,7 +165,7 @@ function toast(t, blad = false) {
 }
 
 // ---------- start ----------
-rysujAlarmy(); rysujKto(); rysujListe(); pokazZespol();
+rysujAlarmy(); rysujKto(); rysujRodzaj(); rysujListe();
 $('#wersja').textContent = WERSJA_APLIKACJI;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
