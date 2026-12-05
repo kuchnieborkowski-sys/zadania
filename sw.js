@@ -1,6 +1,6 @@
 // Zadania – praca bez internetu. Pliki aplikacji są w pamięci telefonu (od pierwszego otwarcia),
 // nowszą wersję aplikacja pobiera w tle. Przy każdej zmianie zwiększ numer wersji (tu i WERSJA_APLIKACJI w app.js).
-const WERSJA = 'zadania-v8';
+const WERSJA = 'zadania-v9';
 const PLIKI = ['./', 'index.html', 'app.js', 'manifest.json', 'ikona.png', 'ikona-192.png', 'ikona-512.png'];
 
 self.addEventListener('install', e => {
