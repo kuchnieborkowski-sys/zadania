@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v5';
+const WERSJA_APLIKACJI = 'zadania-v6';
 const KLUCZ = 'zadania_tel_v1';
 const $ = s => document.querySelector(s);
 
@@ -155,27 +155,10 @@ async function wyslij(pracownicy) {
 }
 const folderDocelowy = pracownicy => pracownicy ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
 
-// ---------- zadania zespołu (tylko na telefonie pracownika; plik robi panel w folderze udostępnionym pracownikom) ----------
-const KLUCZ_ZESPOL = KLUCZ + '_zespol';
-let zespol = (() => { try { return JSON.parse(localStorage.getItem(KLUCZ_ZESPOL) || 'null') || { wczytano: '', zadania: [] }; } catch (e) { return { wczytano: '', zadania: [] }; } })();
-const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
-function pokazZespol() {
-  $('#zespolStan').textContent = zespol.wczytano ? `– wczytano ${plData(zespol.wczytano.slice(0, 10))}, zadań: ${zespol.zadania.length}` : '– jeszcze nie wczytano';
-  $('#zespolLista').innerHTML = zespol.zadania.map(z =>
-    `<div class="zadanie-zesp"><b>${esc(z.autor || '')}</b> ${esc(z.nazwa)}${z.tresc ? `<div class="tresc">${esc(z.tresc)}</div>` : ''}</div>`).join('')
-    || (zespol.wczytano ? '<p class="info">Brak otwartych zadań zespołu.</p>' : '');
-  sprawdzPodobne();
-}
-$('#btnZespol').onclick = () => $('#plikZespolu').click();
-$('#plikZespolu').addEventListener('change', async e => {
-  const plik = e.target.files[0]; e.target.value = ''; if (!plik) return;
-  try {
-    const d = JSON.parse(await plik.text());
-    if (d.typ !== 'zadania_zespolu' || !Array.isArray(d.zadania)) throw new Error('to nie jest plik Zadania_zespolu.json');
-    zespol = { wczytano: new Date().toISOString(), zadania: d.zadania.map(z => ({ autor: String(z.autor || ''), nazwa: String(z.nazwa || ''), tresc: String(z.tresc || '') })) };
-    localStorage.setItem(KLUCZ_ZESPOL, JSON.stringify(zespol)); pokazZespol(); toast(`Wczytano zadań zespołu: ${zespol.zadania.length}`);
-  } catch (err) { toast('Nie wczytano: ' + err.message, true); }
-});
+// ---------- ostrzeżenie o podobnych zadaniach ----------
+const zespol = { zadania: [] };
+const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
+const pokazZespol = sprawdzPodobne;
 // ostrzeżenie o podobnym zadaniu (zespołu albo własnym), zanim się je doda
 function sprawdzPodobne() {
   const n = normalizuj($('#nazwa').value), el = $('#podobne');
