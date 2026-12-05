@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v8';
+const WERSJA_APLIKACJI = 'zadania-v9';
 const KLUCZ = 'zadania_tel_v1';
 // adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
@@ -98,14 +98,12 @@ $('#btnZapisz').onclick = async () => {
   if (!rodzaj) return toast('Wybierz: Zamówić, Zrobić albo Inne.', true);
   if (!tresc) { $('#tresc').focus(); return toast('Wpisz treść zadania.', true); }
   const z = { id: nowyId(), nazwa: zloz(rodzaj, tresc), tresc, alarmy: alarmy.map(a => ({ ...a })), autor: kto, utworzono: new Date().toISOString(), wyslano: null };
-  if (await wyslij(z)) { lista.unshift(z); zapisz(); czysc(); rysujListe(); }
+  const w = await wyslij(z);          // true = wysłane, 'blad' = brak sieci (ląduje w Niewysłane), false = anulowano
+  if (w) { lista.unshift(z); zapisz(); czysc(); rysujListe(); }
 };
 
-function rysujListe() {
-  $('#pusto').hidden = lista.length > 0;
-  $('#naglWyslane').hidden = lista.length === 0;
-  $('#btnUsunWyslane').hidden = !lista.some(z => z.wyslano);
-  $('#lista').innerHTML = lista.map(z => `
+function kartaZadania(z) {
+  return `
     <div class="karta zadanie" data-id="${z.id}">
       <div class="nazwa">${esc(z.nazwa)}</div>
       ${z.autor ? `<div class="autor">Wstawił: ${esc(z.autor)}</div>` : ''}
@@ -113,12 +111,19 @@ function rysujListe() {
       ${(z.alarmy || []).map(a => `<div class="alarm">⏰ ${esc(opisAlarmu(a))}</div>`).join('')}
       <div class="stan ${z.wyslano ? 'wys' : 'do'}">${z.wyslano ? 'wysłane ' + esc(plData(z.wyslano.slice(0, 10))) : 'niewysłane'}</div>
       ${z.wyslano ? '' : '<div class="przyciski"><button class="link" data-wyslij>Wyślij</button></div>'}
-    </div>`).join('');
+    </div>`;
 }
-$('#lista').addEventListener('click', async e => {
+function rysujListe() {
+  const wys = lista.filter(z => z.wyslano), nie = lista.filter(z => !z.wyslano);
+  $('#naglWyslane').hidden = false; $('#pusto').hidden = wys.length > 0;
+  $('#naglNiewyslane').hidden = false; $('#pustoNie').hidden = nie.length > 0;
+  $('#btnUsunWyslane').hidden = !wys.length;
+  $('#lista').innerHTML = wys.map(kartaZadania).join('');
+  $('#listaNie').innerHTML = nie.map(kartaZadania).join('');
+}document.addEventListener('click', async e => {
   const b = e.target.closest('button[data-wyslij]'); if (!b) return;
   const z = lista.find(x => x.id === b.closest('.zadanie').dataset.id);
-  if (z && await wyslij(z)) { zapisz(); rysujListe(); }
+  if (z && (await wyslij(z)) === true) { zapisz(); rysujListe(); }
 });
 $('#btnUsunWyslane').onclick = () => {
   const n = lista.filter(z => z.wyslano).length;
@@ -140,7 +145,7 @@ async function wyslij(z) {
       await fetch(ADRES_ODBIORU, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...dane, klucz: KLUCZ_ODBIORU }) });
       gotowe(); toast('Wysłano. Na komputerze pojawi się w ciągu kilku minut.');
       return true;
-    } catch (e) { toast('Nie udało się wysłać (brak internetu?). Spróbuj za chwilę.', true); return false; }
+    } catch (e) { toast('Nie udało się wysłać (brak internetu?). Zadanie czeka w Niewysłane.', true); return 'blad'; }
   }
   try {
     if (navigator.canShare && navigator.canShare({ files: [plik] })) {
