@@ -36,6 +36,8 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
 .znacznik { display: inline-flex; align-items: center; gap: 4px; background: #f3e6d7; border: 1px solid #e3c9a8; color: #6d461f; border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 14px; }
 .znacznik button { border: none; background: none; color: #6d461f; font-size: 18px; line-height: 1; padding: 0 4px; }
 .ostrz { background: #fbf1dc; color: #9a6400; border-radius: 8px; padding: 7px 10px; font-size: 14px; margin: -2px 0 8px; }
+.osoby button.akt { background: #f3e6d7; border-color: var(--akcent); color: #6d461f; font-weight: 700; }
+.zadanie .autor { font-size: 13px; color: #6d461f; font-weight: 600; }
 #zespolLista .zadanie-zesp { border-top: 1px solid #eee9e1; padding: 7px 0; }
 #zespolLista .zadanie-zesp b { font-weight: 600; }
 #zespolLista .zadanie-zesp .tresc { color: var(--przyg); font-size: 13.5px; white-space: pre-wrap; max-height: 3.6em; overflow: hidden; }
@@ -55,37 +57,29 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
 <header>
   <h1>Zadania</h1>
   <button id="btnWyslij" class="glowny">Wyślij do komputera</button>
+  <button id="btnWyslijPrac" class="glowny" hidden>Wyślij zadania pracowników</button>
 </header>
 <main>
   <div class="karta" id="formularz">
     <h3 id="tytulFormularza">Nowe zadanie</h3>
-    <label>Nazwa <input id="nazwa" autocomplete="off" placeholder="np. Zamówić zawiasy"></label>
+    <label>Nazwa <input id="nazwa" autocomplete="off" placeholder="np. Zamówić"></label>
     <div class="ostrz" id="podobne" hidden></div>
     <label>Treść <textarea id="tresc" spellcheck="false" placeholder="Notatki, kroki, linki…"></textarea></label>
 
     <h3>Alarm <small class="info">– zadzwoni w panelu na komputerze</small></h3>
-    <div class="wiersz">
-      <input type="date" id="nowaData" aria-label="Data alarmu">
-      <button type="button" id="btnDodajAlarm">Dodaj alarm</button>
-    </div>
     <div class="szybkie" id="szybkieDni">
-      <span class="info">Powtarzaj co (od daty powyżej, bez niej od dziś):</span>
+      <span class="info">Powtarzaj co:</span>
       <button type="button" data-dni="1">1 dzień</button>
       <button type="button" data-dni="3">3 dni</button>
-      <input type="number" id="dniWlasne" min="1" max="365" placeholder="inna liczba dni" style="width:9.5em;margin:0">
-      <button type="button" id="btnDniWlasne">Dodaj</button>
-    </div>
-    <div class="szybkie" id="szybkie">
-      <span class="info">Albo na później:</span>
-      <label class="check"><input type="checkbox" id="powtarzaj"> powtarzaj cyklicznie</label>
-      <button type="button" data-mies="1">za miesiąc</button>
-      <button type="button" data-mies="3">za 3 mies.</button>
-      <button type="button" data-mies="6">za 6 mies.</button>
-      <button type="button" data-mies="12">za rok</button>
-      <button type="button" data-mies="24">za 2 lata</button>
-    </div>
-    <div class="alarmy-lista" id="alarmyLista"></div>
+    </div>    <div class="alarmy-lista" id="alarmyLista"></div>
 
+    <h3>Kto wstawił <small class="info">– dotknij, aby zaznaczyć (jeszcze raz – odznaczyć)</small></h3>
+    <div class="szybkie osoby" id="osoby">
+      <button type="button" data-osoba="Paweł">Paweł</button>
+      <button type="button" data-osoba="Leszek">Leszek</button>
+      <button type="button" data-osoba="Grześ">Grześ</button>
+      <button type="button" data-osoba="Paweł D">Paweł D</button>
+    </div>
     <div class="wiersz" style="margin-top:12px">
       <button type="button" id="btnAnuluj" hidden>Anuluj edycję</button>
       <button type="button" id="btnZapisz" class="glowny">Dodaj zadanie</button>
@@ -95,16 +89,12 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
   <div id="lista"></div>
   <p class="info" id="pusto" hidden>Brak zadań. Dodaj pierwsze powyżej.</p>
   <div style="text-align:center"><button class="link" id="btnUsunWyslane" hidden>Usuń wysłane z telefonu</button></div>
-  <div class="karta" id="zespol" hidden>
+  <div class="karta" id="zespol">
     <h3>Zadania zespołu <small class="info" id="zespolStan"></small></h3>
     <p class="info">Otwarte zadania innych pracowników – żeby ich nie dublować. Aby odświeżyć, wybierz plik <b>Zadania_zespolu.json</b> z folderu „Zadania_od_pracownikow” na Dysku Google.</p>
     <button type="button" id="btnZespol">Wczytaj listę zespołu</button>
     <input type="file" id="plikZespolu" hidden>
     <div id="zespolLista"></div>
-  </div>
-  <div class="karta">
-    <label>Twoje imię <small class="info">– wpisz je tylko na telefonie pracownika. Zadania trafią do szefa podpisane Twoim imieniem. Szef zostawia to pole puste.</small>
-      <input id="imie" autocomplete="off" placeholder="np. Marek"></label>
   </div>
   <p class="info" style="text-align:center" id="wersja"></p>
 </main>
