@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v10';
+const WERSJA_APLIKACJI = 'zadania-v12';
 const KLUCZ = 'zadania_tel_v1';
 // adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
@@ -93,12 +93,21 @@ function zloz(r, tresc) {
   const pierwsza = tresc.split(/\r?\n/)[0].trim().slice(0, 60);
   return r === 'Inne' ? pierwsza : `${r} – ${pierwsza}`;
 }
+let wysyla = false;                   // blokada podwójnego dotknięcia + natychmiastowa informacja, że wysyłanie trwa
+function wysylanie(wl, przycisk) {
+  wysyla = wl;
+  const b = przycisk || $('#btnZapisz');
+  if (wl) { b.dataset.tekst = b.textContent; b.textContent = 'Wysyłam…'; b.disabled = true; toast('Wysyłam… (to może potrwać kilka sekund)', false, 60000); }
+  else { b.textContent = b.dataset.tekst || b.textContent; b.disabled = false; }
+}
 $('#btnZapisz').onclick = async () => {
+  if (wysyla) return;
   const tresc = $('#tresc').value.trim();
   if (!rodzaj) return toast('Wybierz: Zamówić, Zrobić albo Inne.', true);
   if (!tresc) { $('#tresc').focus(); return toast('Wpisz treść zadania.', true); }
   const z = { id: nowyId(), nazwa: zloz(rodzaj, tresc), tresc, alarmy: alarmy.map(a => ({ ...a })), autor: kto, utworzono: new Date().toISOString(), wyslano: null };
-  const w = await wyslij(z);          // true = wysłane, 'blad' = brak sieci (ląduje w Niewysłane), false = anulowano
+  wysylanie(true);
+  let w; try { w = await wyslij(z); } finally { wysylanie(false); }          // true = wysłane, 'blad' = brak sieci (ląduje w Niewysłane), false = anulowano
   if (w) { lista.unshift(z); zapisz(); czysc(); rysujListe(); }
 };
 
@@ -109,8 +118,9 @@ function kartaZadania(z) {
       ${z.autor ? `<div class="autor">Wstawił: ${esc(z.autor)}</div>` : ''}
       ${z.tresc ? `<div class="tresc">${esc(z.tresc)}</div>` : ''}
       ${(z.alarmy || []).map(a => `<div class="alarm">⏰ ${esc(opisAlarmu(a))}</div>`).join('')}
+      ${z.zrealizowano ? '<div class="zrobione">✔ Zrealizowane</div>' : ''}
       <div class="stan ${z.wyslano ? 'wys' : 'do'}">${z.wyslano ? 'wysłane ' + esc(plData(z.wyslano.slice(0, 10))) : 'niewysłane'}</div>
-      ${z.wyslano ? '' : '<div class="przyciski"><button class="link" data-wyslij>Wyślij</button></div>'}
+      ${z.wyslano ? '' : '<div class="przyciski"><button class="link usun" data-usun>Usuń</button><button class="link" data-wyslij>Wyślij</button></div>'}
     </div>`;
 }
 function rysujListe() {
@@ -121,10 +131,20 @@ function rysujListe() {
   $('#lista').innerHTML = wys.map(kartaZadania).join('');
   $('#listaNie').innerHTML = nie.map(kartaZadania).join('');
 }document.addEventListener('click', async e => {
-  const b = e.target.closest('button[data-wyslij]'); if (!b) return;
+  const del = e.target.closest('button[data-usun]');
+  if (del) {
+    const zz = lista.find(x => x.id === del.closest('.zadanie').dataset.id);
+    if (zz && !zz.wyslano && confirm('Usunąć niewysłane zadanie?\n\n' + zz.nazwa)) { lista = lista.filter(x => x.id !== zz.id); zapisz(); rysujListe(); }
+    return;
+  }
+  const b =e.target.closest('button[data-wyslij]'); if (!b) return;
   const z = lista.find(x => x.id === b.closest('.zadanie').dataset.id);
-  if (z && (await wyslij(z)) === true) { zapisz(); rysujListe(); }
+  if (!z || wysyla) return;
+  wysylanie(true, b);
+  let w; try { w = await wyslij(z); } finally { wysylanie(false, b); }
+  if (w === true) { zapisz(); rysujListe(); }
 });
+$('#btnStatusy').onclick = () => odswiezStatusy(true);
 $('#btnUsunWyslane').onclick = () => {
   const n = lista.filter(z => z.wyslano).length;
   if (!confirm(`Usunąć z telefonu listę ${n} wysłanych zadań?\n\nW panelu na komputerze zostają.`)) return;
@@ -161,6 +181,22 @@ async function wyslij(z) {
   return true;
 }
 
+// ---------- statusy: co szef już zrealizował (panel zapisuje Statusy_zadan.json, skrypt Google go oddaje) ----------
+async function odswiezStatusy(glosno) {
+  if (!ADRES_ODBIORU || !navigator.onLine) return;
+  try {
+    const r = await fetch(`${ADRES_ODBIORU}?klucz=${encodeURIComponent(KLUCZ_ODBIORU)}`, { cache: 'no-store' });
+    const d = await r.json();
+    if (!Array.isArray(d.zrealizowane)) throw new Error('zła odpowiedź');
+    const zrob = new Set(d.zrealizowane); let zmiana = 0;
+    lista.forEach(z => { const w = zrob.has(z.id); if (!!z.zrealizowano !== w) { z.zrealizowano = w; zmiana++; } });
+    if (zmiana) { zapisz(); rysujListe(); }
+    if (glosno) toast(zmiana ? `Zaktualizowano statusy: ${zmiana}` : 'Statusy aktualne.');
+  } catch (e) { if (glosno) toast('Nie udało się sprawdzić statusów.', true); }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) odswiezStatusy(false); });
+setInterval(() => { if (!document.hidden) odswiezStatusy(false); }, 5 * 60000);
+
 // ---------- ostrzeżenie o podobnych zadaniach ----------
 const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
 function sprawdzPodobne() {
@@ -174,13 +210,13 @@ function sprawdzPodobne() {
 }
 $('#tresc').addEventListener('input', sprawdzPodobne);
 let zegarToast = null;
-function toast(t, blad = false) {
+function toast(t, blad = false, ms = 0) {
   const el = $('#toast'); el.textContent = t; el.className = blad ? 'blad' : ''; el.hidden = false;
-  clearTimeout(zegarToast); zegarToast = setTimeout(() => (el.hidden = true), blad ? 6000 : 3500);
+  clearTimeout(zegarToast); zegarToast = setTimeout(() => (el.hidden = true), ms || (blad ? 6000 : 3500));
 }
 
 // ---------- start ----------
-rysujAlarmy(); rysujKto(); rysujRodzaj(); rysujListe();
+rysujAlarmy(); rysujKto(); rysujRodzaj(); rysujListe(); odswiezStatusy(false);
 $('#wersja').textContent = WERSJA_APLIKACJI;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
