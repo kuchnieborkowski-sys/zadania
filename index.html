@@ -35,6 +35,10 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
 .alarmy-lista { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .znacznik { display: inline-flex; align-items: center; gap: 4px; background: #f3e6d7; border: 1px solid #e3c9a8; color: #6d461f; border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 14px; }
 .znacznik button { border: none; background: none; color: #6d461f; font-size: 18px; line-height: 1; padding: 0 4px; }
+.ostrz { background: #fbf1dc; color: #9a6400; border-radius: 8px; padding: 7px 10px; font-size: 14px; margin: -2px 0 8px; }
+#zespolLista .zadanie-zesp { border-top: 1px solid #eee9e1; padding: 7px 0; }
+#zespolLista .zadanie-zesp b { font-weight: 600; }
+#zespolLista .zadanie-zesp .tresc { color: var(--przyg); font-size: 13.5px; white-space: pre-wrap; max-height: 3.6em; overflow: hidden; }
 .pusto, .info { color: var(--przyg); font-size: 13.5px; }
 .zadanie .nazwa { font-weight: 600; font-size: 17px; word-break: break-word; }
 .zadanie .tresc { white-space: pre-wrap; color: var(--przyg); font-size: 14.5px; margin-top: 3px; max-height: 4.4em; overflow: hidden; }
@@ -56,23 +60,23 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
   <div class="karta" id="formularz">
     <h3 id="tytulFormularza">Nowe zadanie</h3>
     <label>Nazwa <input id="nazwa" autocomplete="off" placeholder="np. Zamówić zawiasy"></label>
+    <div class="ostrz" id="podobne" hidden></div>
     <label>Treść <textarea id="tresc" spellcheck="false" placeholder="Notatki, kroki, linki…"></textarea></label>
 
-    <h3>Alarmy <small class="info">– zadzwonią w panelu na komputerze</small></h3>
+    <h3>Alarm <small class="info">– zadzwoni w panelu na komputerze</small></h3>
     <div class="wiersz">
-      <select id="typAlarmu">
-        <option value="jednorazowy">Jednorazowo – data</option>
-        <option value="miesiac">Co miesiąc – dnia</option>
-        <option value="tydzien">Co tydzień – w dniu</option>
-        <option value="rok">Co rok – dnia (data)</option>
-      </select>
-      <input type="date" id="nowaData">
-      <input type="number" id="dzienMiesiaca" min="1" max="31" placeholder="np. 30" hidden>
-      <select id="dzienTygodnia" hidden></select>
+      <input type="date" id="nowaData" aria-label="Data alarmu">
       <button type="button" id="btnDodajAlarm">Dodaj alarm</button>
     </div>
+    <div class="szybkie" id="szybkieDni">
+      <span class="info">Powtarzaj co (od daty powyżej, bez niej od dziś):</span>
+      <button type="button" data-dni="1">1 dzień</button>
+      <button type="button" data-dni="3">3 dni</button>
+      <input type="number" id="dniWlasne" min="1" max="365" placeholder="inna liczba dni" style="width:9.5em;margin:0">
+      <button type="button" id="btnDniWlasne">Dodaj</button>
+    </div>
     <div class="szybkie" id="szybkie">
-      <span class="info">Szybko (od daty powyżej, bez niej od dziś):</span>
+      <span class="info">Albo na później:</span>
       <label class="check"><input type="checkbox" id="powtarzaj"> powtarzaj cyklicznie</label>
       <button type="button" data-mies="1">za miesiąc</button>
       <button type="button" data-mies="3">za 3 mies.</button>
@@ -91,6 +95,13 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
   <div id="lista"></div>
   <p class="info" id="pusto" hidden>Brak zadań. Dodaj pierwsze powyżej.</p>
   <div style="text-align:center"><button class="link" id="btnUsunWyslane" hidden>Usuń wysłane z telefonu</button></div>
+  <div class="karta" id="zespol" hidden>
+    <h3>Zadania zespołu <small class="info" id="zespolStan"></small></h3>
+    <p class="info">Otwarte zadania innych pracowników – żeby ich nie dublować. Aby odświeżyć, wybierz plik <b>Zadania_zespolu.json</b> z folderu „Zadania_od_pracownikow” na Dysku Google.</p>
+    <button type="button" id="btnZespol">Wczytaj listę zespołu</button>
+    <input type="file" id="plikZespolu" hidden>
+    <div id="zespolLista"></div>
+  </div>
   <div class="karta">
     <label>Twoje imię <small class="info">– wpisz je tylko na telefonie pracownika. Zadania trafią do szefa podpisane Twoim imieniem. Szef zostawia to pole puste.</small>
       <input id="imie" autocomplete="off" placeholder="np. Marek"></label>
