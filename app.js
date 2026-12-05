@@ -1,8 +1,11 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v7';
+const WERSJA_APLIKACJI = 'zadania-v8';
 const KLUCZ = 'zadania_tel_v1';
+// adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
+const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
+const KLUCZ_ODBIORU = 'kb7Q2xV9mT4pLc';
 const $ = s => document.querySelector(s);
 
 const DNI_TYGODNIA = ['', 'poniedziałek', 'wtorek', 'środę', 'czwartek', 'piątek', 'sobotę', 'niedzielę'];
@@ -132,6 +135,13 @@ async function wyslij(z) {
   const plik = new File([JSON.stringify(dane, null, 1)], nazwaPliku, { type: 'text/plain' });
   const gotowe = () => { z.wyslano = teraz.toISOString(); };
   const folder = z.autor ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
+  if (ADRES_ODBIORU) {                                       // automatycznie na Dysk Google szefa (panel sam importuje)
+    try {
+      await fetch(ADRES_ODBIORU, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...dane, klucz: KLUCZ_ODBIORU }) });
+      gotowe(); toast('Wysłano. Na komputerze pojawi się w ciągu kilku minut.');
+      return true;
+    } catch (e) { toast('Nie udało się wysłać (brak internetu?). Spróbuj za chwilę.', true); return false; }
+  }
   try {
     if (navigator.canShare && navigator.canShare({ files: [plik] })) {
       await navigator.share({ files: [plik], title: z.nazwa });
