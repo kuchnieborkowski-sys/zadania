@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v2';
+const WERSJA_APLIKACJI = 'zadania-v4';
 const KLUCZ = 'zadania_tel_v1';
 const $ = s => document.querySelector(s);
 
@@ -32,6 +32,7 @@ function zapisz() {
 const cykliczny = a => !!a.typ && a.typ !== 'jednorazowy';
 function opisAlarmu(a) {
   if (!cykliczny(a)) return plData(a.data);
+  if (a.typ === 'dni') return `co ${a.co === 1 ? 'dzień' : a.co + ' dni'}, od ${plData(a.start)}`;
   if (a.typ === 'okres') return `co ${{ 1: 'miesiąc', 3: '3 mies.', 6: '6 mies.', 12: 'rok', 24: '2 lata' }[a.co] || a.co + ' mies.'}, od ${plData(a.start)}`;
   if (a.typ === 'miesiac') return `co miesiąc, ${a.dzien}. dnia`;
   if (a.typ === 'rok') return `co rok, ${a.dzien} ${MIESIACE[a.miesiac]}`;
@@ -55,30 +56,20 @@ function rysujAlarmy() {
   $('#alarmyLista').innerHTML = alarmy.map((a, i) =>
     `<span class="znacznik">${cykliczny(a) ? '↻ ' : ''}${esc(opisAlarmu(a))}<button type="button" data-x="${i}" aria-label="Usuń alarm">×</button></span>`).join('');
 }
-function pokazPola() {
-  const typ = $('#typAlarmu').value;
-  $('#nowaData').hidden = typ !== 'jednorazowy' && typ !== 'rok';
-  $('#dzienMiesiaca').hidden = typ !== 'miesiac';
-  $('#dzienTygodnia').hidden = typ !== 'tydzien';
-}
-$('#typAlarmu').addEventListener('change', pokazPola);
-$('#dzienTygodnia').innerHTML = DNI_TYGODNIA.slice(1).map((n, i) => `<option value="${i + 1}">${n.replace(/ę$/, 'a')}</option>`).join('');
 $('#btnDodajAlarm').onclick = () => {
-  const typ = $('#typAlarmu').value;
-  if (typ === 'jednorazowy') {
-    const data = $('#nowaData').value; if (!data) return toast('Wybierz datę alarmu.', true);
-    dodajAlarm({ data });
-  } else if (typ === 'rok') {
-    const data = $('#nowaData').value; if (!data) return toast('Wybierz datę – liczy się z niej dzień i miesiąc.', true);
-    const [, miesiac, dzien] = data.split('-').map(Number);
-    dodajAlarm({ typ, miesiac, dzien });
-  } else if (typ === 'miesiac') {
-    const dzien = parseInt($('#dzienMiesiaca').value, 10);
-    if (!(dzien >= 1 && dzien <= 31)) return toast('Podaj dzień miesiąca od 1 do 31.', true);
-    dodajAlarm({ typ, dzien });
-  } else dodajAlarm({ typ, dzien: parseInt($('#dzienTygodnia').value, 10) });
-  $('#nowaData').value = ''; $('#dzienMiesiaca').value = '';
+  const data = $('#nowaData').value; if (!data) return toast('Wybierz datę alarmu.', true);
+  dodajAlarm({ data }); $('#nowaData').value = '';
 };
+// powtarzanie co N dni: pierwszy termin w wybranej dacie (bez niej – dziś), potem co N dni
+function dodajCoDni(co) {
+  if (!(co >= 1 && co <= 365)) return toast('Podaj liczbę dni od 1 do 365.', true);
+  dodajAlarm({ typ: 'dni', co, start: $('#nowaData').value || dzisiaj() });
+}
+$('#szybkieDni').addEventListener('click', e => {
+  const b = e.target.closest('button[data-dni]'); if (!b) return;
+  dodajCoDni(+b.dataset.dni);
+});
+$('#btnDniWlasne').onclick = () => { dodajCoDni(parseInt($('#dniWlasne').value, 10)); $('#dniWlasne').value = ''; };
 $('#szybkie').addEventListener('click', e => {
   const b = e.target.closest('button[data-mies]'); if (!b) return;
   const co = +b.dataset.mies, start = plusMiesiecy($('#nowaData').value || dzisiaj(), co);
@@ -92,8 +83,8 @@ $('#alarmyLista').addEventListener('click', e => {
 // ---------- formularz i lista ----------
 function czysc() {
   edytowane = null; alarmy = [];
-  $('#nazwa').value = ''; $('#tresc').value = ''; $('#nowaData').value = ''; $('#dzienMiesiaca').value = '';
-  $('#typAlarmu').value = 'jednorazowy'; $('#powtarzaj').checked = false; pokazPola();
+  $('#nazwa').value = ''; $('#tresc').value = ''; $('#nowaData').value = ''; $('#dniWlasne').value = '';
+  $('#powtarzaj').checked = false;
   $('#tytulFormularza').textContent = 'Nowe zadanie'; $('#btnZapisz').textContent = 'Dodaj zadanie'; $('#btnAnuluj').hidden = true;
   rysujAlarmy();
 }
@@ -170,7 +161,45 @@ async function wyslij() {
 // szef zapisuje w swoim folderze, pracownik (ma wpisane imię) w folderze udostępnionym szefowi
 const folderDocelowy = () => ($('#imie').value || '').trim() ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
 $('#imie').value = localStorage.getItem(KLUCZ + '_imie') || '';
-$('#imie').addEventListener('input', () => localStorage.setItem(KLUCZ + '_imie', $('#imie').value.trim()));
+$('#imie').addEventListener('input', () => { localStorage.setItem(KLUCZ + '_imie', $('#imie').value.trim()); pokazZespol(); });
+
+// ---------- zadania zespołu (tylko na telefonie pracownika; plik robi panel w folderze udostępnionym pracownikom) ----------
+const KLUCZ_ZESPOL = KLUCZ + '_zespol';
+let zespol = (() => { try { return JSON.parse(localStorage.getItem(KLUCZ_ZESPOL) || 'null') || { wczytano: '', zadania: [] }; } catch (e) { return { wczytano: '', zadania: [] }; } })();
+const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
+function pokazZespol() {
+  const pracownik = !!($('#imie').value || '').trim();
+  $('#zespol').hidden = !pracownik;
+  $('#zespolStan').textContent = zespol.wczytano ? `– wczytano ${plData(zespol.wczytano.slice(0, 10))}, zadań: ${zespol.zadania.length}` : '– jeszcze nie wczytano';
+  $('#zespolLista').innerHTML = zespol.zadania.map(z =>
+    `<div class="zadanie-zesp"><b>${esc(z.autor || '')}</b> ${esc(z.nazwa)}${z.tresc ? `<div class="tresc">${esc(z.tresc)}</div>` : ''}</div>`).join('')
+    || (zespol.wczytano ? '<p class="info">Brak otwartych zadań zespołu.</p>' : '');
+  sprawdzPodobne();
+}
+$('#btnZespol').onclick = () => $('#plikZespolu').click();
+$('#plikZespolu').addEventListener('change', async e => {
+  const plik = e.target.files[0]; e.target.value = ''; if (!plik) return;
+  try {
+    const d = JSON.parse(await plik.text());
+    if (d.typ !== 'zadania_zespolu' || !Array.isArray(d.zadania)) throw new Error('to nie jest plik Zadania_zespolu.json');
+    zespol = { wczytano: new Date().toISOString(), zadania: d.zadania.map(z => ({ autor: String(z.autor || ''), nazwa: String(z.nazwa || ''), tresc: String(z.tresc || '') })) };
+    localStorage.setItem(KLUCZ_ZESPOL, JSON.stringify(zespol)); pokazZespol(); toast(`Wczytano zadań zespołu: ${zespol.zadania.length}`);
+  } catch (err) { toast('Nie wczytano: ' + err.message, true); }
+});
+// ostrzeżenie o podobnym zadaniu (zespołu albo własnym), zanim się je doda
+function sprawdzPodobne() {
+  const n = normalizuj($('#nazwa').value), el = $('#podobne');
+  // podobne: jedna nazwa zawiera drugą albo mają wspólne słowo (min. 4 litery, porównywane po 5 pierwszych znakach – „zawiasy”/„zawiasów”)
+  const slowa = s => s.split(/[^a-z0-9]+/).filter(w => w.length >= 4).map(w => w.slice(0, 5));
+  const jest = (a, b) => a && b && a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a) || slowa(a).some(w => slowa(b).includes(w)));
+  const znalezione = n.length < 4 ? [] : [
+    ...(($('#imie').value || '').trim() ? zespol.zadania.filter(z => jest(n, normalizuj(z.nazwa))).map(z => `${z.autor ? '[' + z.autor + '] ' : ''}${z.nazwa}`) : []),
+    ...lista.filter(z => z.id !== edytowane && jest(n, normalizuj(z.nazwa))).map(z => `${z.nazwa} (Twoje)`),
+  ];
+  el.hidden = !znalezione.length;
+  el.textContent = znalezione.length ? 'Podobne zadanie już jest: ' + znalezione.slice(0, 3).join('; ') : '';
+}
+$('#nazwa').addEventListener('input', sprawdzPodobne);
 $('#btnWyslij').onclick = wyslij;
 
 let zegarToast = null;
@@ -180,7 +209,7 @@ function toast(t, blad = false) {
 }
 
 // ---------- start ----------
-pokazPola(); rysujAlarmy(); rysujListe();
+rysujAlarmy(); rysujListe(); pokazZespol();
 $('#wersja').textContent = WERSJA_APLIKACJI;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
