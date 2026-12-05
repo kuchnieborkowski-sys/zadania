@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8a5a2b">
+<title>Zadania</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="ikona.png">
+<style>
+:root { --tlo: #f3f1ed; --panel: #fff; --linia: #ddd8cf; --tekst: #2a2724; --przyg: #77706a; --akcent: #8a5a2b; --blad: #b3261e; --ok: #2f7a3b; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--tlo); color: var(--tekst); font: 16px/1.35 system-ui, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--linia); padding: 8px 10px; display: flex; gap: 8px; align-items: center; }
+header h1 { font-size: 18px; margin: 0; flex: 1; }
+button { font: inherit; border: 1px solid var(--linia); background: #fff; color: var(--tekst); border-radius: 8px; padding: 9px 12px; }
+button.glowny { background: var(--akcent); border-color: var(--akcent); color: #fff; font-weight: 600; }
+button:disabled { opacity: .5; }
+button.link { border: none; background: none; color: var(--akcent); padding: 6px 4px; font-size: 15px; }
+button.usun { color: var(--blad); }
+main { padding: 10px 10px 90px; max-width: 720px; margin: 0 auto; }
+.karta { background: var(--panel); border: 1px solid var(--linia); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.karta h3 { margin: 0 0 8px; font-size: 15px; }
+label { display: block; font-size: 12.5px; color: var(--przyg); margin-bottom: 8px; }
+input, textarea, select { display: block; width: 100%; margin-top: 3px; font: inherit; font-size: 17px; padding: 9px 10px; border: 1px solid #cfc9bf; border-radius: 8px; background: #fff; color: var(--tekst); }
+textarea { resize: vertical; min-height: 90px; }
+input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-color: var(--akcent); }
+.wiersz { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.wiersz > * { flex: 1 1 auto; min-width: 0; }
+.wiersz > button { flex: 0 0 auto; }
+.szybkie { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.szybkie button { padding: 7px 10px; font-size: 14.5px; }
+.szybkie label.check { display: flex; gap: 6px; align-items: center; margin: 0 6px 0 0; font-size: 14.5px; color: var(--tekst); }
+.szybkie label.check input { width: auto; margin: 0; }
+.alarmy-lista { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.znacznik { display: inline-flex; align-items: center; gap: 4px; background: #f3e6d7; border: 1px solid #e3c9a8; color: #6d461f; border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 14px; }
+.znacznik button { border: none; background: none; color: #6d461f; font-size: 18px; line-height: 1; padding: 0 4px; }
+.pusto, .info { color: var(--przyg); font-size: 13.5px; }
+.zadanie .nazwa { font-weight: 600; font-size: 17px; word-break: break-word; }
+.zadanie .tresc { white-space: pre-wrap; color: var(--przyg); font-size: 14.5px; margin-top: 3px; max-height: 4.4em; overflow: hidden; }
+.zadanie .alarm { font-size: 13.5px; color: #6d461f; margin-top: 4px; }
+.zadanie .stan { font-size: 12px; margin-top: 4px; }
+.zadanie .stan.do { color: #9a6400; } .zadanie .stan.wys { color: var(--ok); }
+.zadanie .przyciski { display: flex; gap: 4px; justify-content: flex-end; }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #2a2724; color: #fff; padding: 10px 16px; border-radius: 8px; max-width: 92vw; z-index: 20; font-size: 15px; }
+#toast.blad { background: var(--blad); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Zadania</h1>
+  <button id="btnWyslij" class="glowny">Wyślij do komputera</button>
+</header>
+<main>
+  <div class="karta" id="formularz">
+    <h3 id="tytulFormularza">Nowe zadanie</h3>
+    <label>Nazwa <input id="nazwa" autocomplete="off" placeholder="np. Zamówić zawiasy"></label>
+    <label>Treść <textarea id="tresc" spellcheck="false" placeholder="Notatki, kroki, linki…"></textarea></label>
+
+    <h3>Alarmy <small class="info">– zadzwonią w panelu na komputerze</small></h3>
+    <div class="wiersz">
+      <select id="typAlarmu">
+        <option value="jednorazowy">Jednorazowo – data</option>
+        <option value="miesiac">Co miesiąc – dnia</option>
+        <option value="tydzien">Co tydzień – w dniu</option>
+        <option value="rok">Co rok – dnia (data)</option>
+      </select>
+      <input type="date" id="nowaData">
+      <input type="number" id="dzienMiesiaca" min="1" max="31" placeholder="np. 30" hidden>
+      <select id="dzienTygodnia" hidden></select>
+      <button type="button" id="btnDodajAlarm">Dodaj alarm</button>
+    </div>
+    <div class="szybkie" id="szybkie">
+      <span class="info">Szybko (od daty powyżej, bez niej od dziś):</span>
+      <label class="check"><input type="checkbox" id="powtarzaj"> powtarzaj cyklicznie</label>
+      <button type="button" data-mies="1">za miesiąc</button>
+      <button type="button" data-mies="3">za 3 mies.</button>
+      <button type="button" data-mies="6">za 6 mies.</button>
+      <button type="button" data-mies="12">za rok</button>
+      <button type="button" data-mies="24">za 2 lata</button>
+    </div>
+    <div class="alarmy-lista" id="alarmyLista"></div>
+
+    <div class="wiersz" style="margin-top:12px">
+      <button type="button" id="btnAnuluj" hidden>Anuluj edycję</button>
+      <button type="button" id="btnZapisz" class="glowny">Dodaj zadanie</button>
+    </div>
+  </div>
+
+  <div id="lista"></div>
+  <p class="info" id="pusto" hidden>Brak zadań. Dodaj pierwsze powyżej.</p>
+  <div style="text-align:center"><button class="link" id="btnUsunWyslane" hidden>Usuń wysłane z telefonu</button></div>
+  <div class="karta">
+    <label>Twoje imię <small class="info">– wpisz je tylko na telefonie pracownika. Zadania trafią do szefa podpisane Twoim imieniem. Szef zostawia to pole puste.</small>
+      <input id="imie" autocomplete="off" placeholder="np. Marek"></label>
+  </div>
+  <p class="info" style="text-align:center" id="wersja"></p>
+</main>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
