@@ -30,13 +30,14 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
 .wiersz > button { flex: 0 0 auto; }
 .szybkie { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
 .szybkie button { padding: 7px 10px; font-size: 14.5px; }
+.rodzaje button { padding: 12px 16px; font-size: 17px; flex: 1 1 0; }
 .szybkie label.check { display: flex; gap: 6px; align-items: center; margin: 0 6px 0 0; font-size: 14.5px; color: var(--tekst); }
 .szybkie label.check input { width: auto; margin: 0; }
 .alarmy-lista { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .znacznik { display: inline-flex; align-items: center; gap: 4px; background: #f3e6d7; border: 1px solid #e3c9a8; color: #6d461f; border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 14px; }
 .znacznik button { border: none; background: none; color: #6d461f; font-size: 18px; line-height: 1; padding: 0 4px; }
 .ostrz { background: #fbf1dc; color: #9a6400; border-radius: 8px; padding: 7px 10px; font-size: 14px; margin: -2px 0 8px; }
-.osoby button.akt { background: #f3e6d7; border-color: var(--akcent); color: #6d461f; font-weight: 700; }
+.osoby button.akt, .rodzaje button.akt, #szybkieDni button.akt { background: #f3e6d7; border-color: var(--akcent); color: #6d461f; font-weight: 700; }
 .zadanie .autor { font-size: 13px; color: #6d461f; font-weight: 600; }
 #zespolLista .zadanie-zesp { border-top: 1px solid #eee9e1; padding: 7px 0; }
 #zespolLista .zadanie-zesp b { font-weight: 600; }
@@ -56,14 +57,16 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
 <body>
 <header>
   <h1>Zadania</h1>
-  <button id="btnWyslij" class="glowny">Wyślij do komputera</button>
-  <button id="btnWyslijPrac" class="glowny" hidden>Wyślij zadania pracowników</button>
 </header>
 <main>
   <div class="karta" id="formularz">
-    <h3 id="tytulFormularza">Nowe zadanie</h3>
-    <label>Nazwa <input id="nazwa" autocomplete="off" placeholder="np. Zamówić"></label>
-    <div class="ostrz" id="podobne" hidden></div>
+    <h3>Nowe zadanie</h3>
+    <div class="szybkie rodzaje" id="rodzaje">
+      <button type="button" data-rodzaj="Zamówić">Zamówić</button>
+      <button type="button" data-rodzaj="Zrobić">Zrobić</button>
+      <button type="button" data-rodzaj="Inne">Inne</button>
+    </div>
+    <div class="ostrz" id="podobne" hidden style="margin-top:8px"></div>
     <label>Treść <textarea id="tresc" spellcheck="false" placeholder="Notatki, kroki, linki…"></textarea></label>
 
     <h3>Alarm <small class="info">– zadzwoni w panelu na komputerze</small></h3>
@@ -81,13 +84,14 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
       <button type="button" data-osoba="Paweł D">Paweł D</button>
     </div>
     <div class="wiersz" style="margin-top:12px">
-      <button type="button" id="btnAnuluj" hidden>Anuluj edycję</button>
-      <button type="button" id="btnZapisz" class="glowny">Dodaj zadanie</button>
+      
+      <button type="button" id="btnZapisz" class="glowny">Wyślij</button>
     </div>
   </div>
 
+  <h3 id="naglWyslane" style="margin:14px 2px 8px;font-size:15px" hidden>Wysłane</h3>
   <div id="lista"></div>
-  <p class="info" id="pusto" hidden>Brak zadań. Dodaj pierwsze powyżej.</p>
+  <p class="info" id="pusto" hidden>Nic jeszcze nie wysłano.</p>
   <div style="text-align:center"><button class="link" id="btnUsunWyslane" hidden>Usuń wysłane z telefonu</button></div>
   <p class="info" style="text-align:center" id="wersja"></p>
 </main>
