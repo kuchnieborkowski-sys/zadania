@@ -48,7 +48,8 @@ input:focus, textarea:focus, select:focus { outline: 3px solid #e0b98f; border-c
 .zadanie .alarm { font-size: 13.5px; color: #6d461f; margin-top: 4px; }
 .zadanie .stan { font-size: 12px; margin-top: 4px; }
 .zadanie .stan.do { color: #9a6400; } .zadanie .stan.wys { color: var(--ok); }
-.zadanie .przyciski { display: flex; gap: 4px; justify-content: flex-end; }
+.zadanie .przyciski { display: flex; gap: 4px; justify-content: stretch; margin-top: 8px; }
+.zadanie .przyciski button[data-wyslij] { flex: 1; background: var(--akcent); border: 1px solid var(--akcent); color: #fff; font-weight: 700; font-size: 18px; padding: 14px 16px; border-radius: 10px; }
 #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #2a2724; color: #fff; padding: 10px 16px; border-radius: 8px; max-width: 92vw; z-index: 20; font-size: 15px; }
 #toast.blad { background: var(--blad); }
 [hidden] { display: none !important; }
