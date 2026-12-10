@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v13';
+const WERSJA_APLIKACJI = 'zadania-v14';
 const KLUCZ = 'zadania_tel_v1';
 // adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
@@ -148,8 +148,11 @@ $('#btnStatusy').onclick = () => odswiezStatusy(true);
 $('#btnUsunWyslane').onclick = () => {
   const n = lista.filter(z => z.wyslano).length;
   if (!confirm(`Usunąć z telefonu listę ${n} wysłanych zadań?\n\nW panelu na komputerze zostają.`)) return;
+  zapiszUkryte([...wczytajUkryte(), ...lista.filter(z => z.wyslano).map(z => z.id)]);   // żeby synchronizacja ich nie przywróciła
   lista = lista.filter(z => !z.wyslano); zapisz(); rysujListe();
 };
+function wczytajUkryte() { try { return JSON.parse(localStorage.getItem(KLUCZ + '_ukryte') || '[]'); } catch (e) { return []; } }
+function zapiszUkryte(a) { try { localStorage.setItem(KLUCZ + '_ukryte', JSON.stringify([...new Set(a)].slice(-1000))); } catch (e) {} }
 
 // ---------- wysyłanie jednego zadania ----------
 async function wyslij(z) {
@@ -190,12 +193,37 @@ async function odswiezStatusy(glosno) {
     if (!Array.isArray(d.zrealizowane)) throw new Error('zła odpowiedź');
     const zrob = new Set(d.zrealizowane); let zmiana = 0;
     lista.forEach(z => { const w = zrob.has(z.id); if (!!z.zrealizowano !== w) { z.zrealizowano = w; zmiana++; } });
+    // synchronizacja: zadania wysłane z innych urządzeń (panel publikuje listę w tym samym pliku)
+    if (Array.isArray(d.zadania)) {
+      const ukryte = new Set(wczytajUkryte()), mam = new Set(lista.map(z => z.id));
+      d.zadania.forEach(r => {
+        if (!r || !r.id || mam.has(r.id) || ukryte.has(r.id)) return;
+        lista.push({ id: r.id, nazwa: String(r.nazwa || ''), tresc: String(r.tresc || ''), alarmy: Array.isArray(r.alarmy) ? r.alarmy : [],
+          autor: r.autor || '', utworzono: '', wyslano: new Date().toISOString(), zrealizowano: r.status === 'zrealizowane', zdalne: true });
+        zmiana++;
+      });
+    }
     if (zmiana) { zapisz(); rysujListe(); }
     if (glosno) toast(zmiana ? `Zaktualizowano statusy: ${zmiana}` : 'Statusy aktualne.');
   } catch (e) { if (glosno) toast('Nie udało się sprawdzić statusów.', true); }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) odswiezStatusy(false); });
-setInterval(() => { if (!document.hidden) odswiezStatusy(false); }, 5 * 60000);
+// automatyczne wysyłanie zaległych (niewysłanych) zadań, gdy wróci internet
+let wysylaZalegle = false;
+async function wyslijZalegle() {
+  if (wysylaZalegle || wysyla || !ADRES_ODBIORU || !navigator.onLine) return;
+  const nie = lista.filter(z => !z.wyslano);
+  if (!nie.length) return;
+  wysylaZalegle = true;
+  try {
+    let n = 0;
+    for (const z of nie) { if (await wyslij(z) !== true) break; n++; zapisz(); }
+    if (n) { rysujListe(); toast(`Wysłano zaległe zadania: ${n}`); }
+  } finally { wysylaZalegle = false; }
+}
+async function odswiez() { await wyslijZalegle(); await odswiezStatusy(false); }
+window.addEventListener('online', odswiez);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) odswiez(); });
+setInterval(() => { if (!document.hidden) odswiez(); }, 5 * 60000);
 
 // ---------- ostrzeżenie o podobnych zadaniach ----------
 const normalizuj = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim();
@@ -216,7 +244,7 @@ function toast(t, blad = false, ms = 0) {
 }
 
 // ---------- start ----------
-rysujAlarmy(); rysujKto(); rysujRodzaj(); rysujListe(); odswiezStatusy(false);
+rysujAlarmy(); rysujKto(); rysujRodzaj(); rysujListe(); odswiez();
 $('#wersja').textContent = WERSJA_APLIKACJI;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
