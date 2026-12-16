@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v14';
+const WERSJA_APLIKACJI = 'zadania-v15';
 const KLUCZ = 'zadania_tel_v1';
 // adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
@@ -155,14 +155,16 @@ function wczytajUkryte() { try { return JSON.parse(localStorage.getItem(KLUCZ + 
 function zapiszUkryte(a) { try { localStorage.setItem(KLUCZ + '_ukryte', JSON.stringify([...new Set(a)].slice(-1000))); } catch (e) {} }
 
 // ---------- wysyłanie jednego zadania ----------
+const PRYWATNE = ['Przemek'];
 async function wyslij(z) {
   const teraz = new Date();
+  const prywatne = PRYWATNE.includes(z.autor);           // bez autora -> nieudostępniany folder; panel nie daje ich do synchronizacji
   const dane = { typ: 'zadania_telefon', wersja: 1, wyslano: teraz.toISOString(),
-    zadania: [{ id: z.id, autor: z.autor || '', nazwa: z.nazwa, tresc: z.tresc, alarmy: z.alarmy || [], utworzono: z.utworzono }] };
+    zadania: [{ id: z.id, autor: prywatne ? '' : (z.autor || ''), nazwa: (prywatne ? `[${z.autor}] ` : '') + z.nazwa, tresc: z.tresc, alarmy: z.alarmy || [], utworzono: z.utworzono }] };
   const nazwaPliku = `Zadania_${dzisiaj()}_${p2(teraz.getHours())}${p2(teraz.getMinutes())}${p2(teraz.getSeconds())}.zadania.txt`;
   const plik = new File([JSON.stringify(dane, null, 1)], nazwaPliku, { type: 'text/plain' });
   const gotowe = () => { z.wyslano = teraz.toISOString(); };
-  const folder = z.autor ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
+  const folder = z.autor && !prywatne ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
   if (ADRES_ODBIORU) {                                       // automatycznie na Dysk Google szefa (panel sam importuje)
     try {
       await fetch(ADRES_ODBIORU, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...dane, klucz: KLUCZ_ODBIORU }) });
