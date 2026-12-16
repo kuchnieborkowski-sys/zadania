@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v15';
+const WERSJA_APLIKACJI = 'zadania-v16';
 const KLUCZ = 'zadania_tel_v1';
 // adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
@@ -128,6 +128,7 @@ function rysujListe() {
   $('#naglWyslane').hidden = !wys.length; $('#pusto').hidden = true;                 // puste sekcje się nie pokazują
   $('#naglNiewyslane').hidden = !nie.length; $('#pustoNie').hidden = true;
   $('#btnUsunWyslane').hidden = !wys.length;
+  $('#btnUsunZrobione').hidden = !wys.some(z => z.zrealizowano);
   $('#lista').innerHTML = wys.map(kartaZadania).join('');
   $('#listaNie').innerHTML = nie.map(kartaZadania).join('');
 }document.addEventListener('click', async e => {
@@ -150,6 +151,13 @@ $('#btnUsunWyslane').onclick = () => {
   if (!confirm(`Usunąć z telefonu listę ${n} wysłanych zadań?\n\nW panelu na komputerze zostają.`)) return;
   zapiszUkryte([...wczytajUkryte(), ...lista.filter(z => z.wyslano).map(z => z.id)]);   // żeby synchronizacja ich nie przywróciła
   lista = lista.filter(z => !z.wyslano); zapisz(); rysujListe();
+};
+$('#btnUsunZrobione').onclick = () => {
+  const zr = lista.filter(z => z.wyslano && z.zrealizowano);
+  if (!zr.length || !confirm(`Usunąć z telefonu zrealizowane zadania (${zr.length})?\n\nNiezrealizowane zostają.`)) return;
+  const ids = new Set(zr.map(z => z.id));
+  zapiszUkryte([...wczytajUkryte(), ...ids]);
+  lista = lista.filter(z => !ids.has(z.id)); zapisz(); rysujListe();
 };
 function wczytajUkryte() { try { return JSON.parse(localStorage.getItem(KLUCZ + '_ukryte') || '[]'); } catch (e) { return []; } }
 function zapiszUkryte(a) { try { localStorage.setItem(KLUCZ + '_ukryte', JSON.stringify([...new Set(a)].slice(-1000))); } catch (e) {} }
