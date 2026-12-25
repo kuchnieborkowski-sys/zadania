@@ -1,11 +1,10 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v17';
+const WERSJA_APLIKACJI = 'zadania-v18';
 const KLUCZ = 'zadania_tel_v1';
-// adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
+// adres odbiornika (Google Apps Script) – „Wyślij” wysyła zadanie prosto na komputer; hasło jest w haslo.js (tylko w pamięci telefonu)
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
-const KLUCZ_ODBIORU = 'kb7Q2xV9mT4pLc';
 const $ = s => document.querySelector(s);
 
 const DNI_TYGODNIA = ['', 'poniedziałek', 'wtorek', 'środę', 'czwartek', 'piątek', 'sobotę', 'niedzielę'];
@@ -176,7 +175,7 @@ async function wyslij(z) {
   if (ADRES_ODBIORU) {                                       // automatycznie na Dysk Google szefa (panel sam importuje)
     try {
       // v17: odpowiedź serwera jest czytana – „wysłane” dopiero po „ok” (wcześniej także po odmowie)
-      const odp = (await (await fetch(ADRES_ODBIORU, { method: 'POST', body: JSON.stringify({ ...dane, apka: 17, klucz: Haslo.daj() || KLUCZ_ODBIORU }) })).text()).trim();
+      const odp = (await (await fetch(ADRES_ODBIORU, { method: 'POST', body: JSON.stringify({ ...dane, apka: 17, klucz: Haslo.daj() }) })).text()).trim();
       if (odp === 'zly klucz') { Haslo.okno(); toast('Potrzebne hasło. Zadanie czeka w Niewysłane.', true); return 'blad'; }
       if (odp !== 'ok') { toast('Serwer nie przyjął zadania. Czeka w Niewysłane.', true); return 'blad'; }
       gotowe(); toast('Wysłano. Na komputerze pojawi się w ciągu kilku minut.');
@@ -201,7 +200,7 @@ async function wyslij(z) {
 async function odswiezStatusy(glosno) {
   if (!ADRES_ODBIORU || !navigator.onLine) return;
   try {
-    const r = await fetch(`${ADRES_ODBIORU}?klucz=${encodeURIComponent(Haslo.daj() || KLUCZ_ODBIORU)}`, { cache: 'no-store' });
+    const r = await fetch(`${ADRES_ODBIORU}?klucz=${encodeURIComponent(Haslo.daj())}`, { cache: 'no-store' });
     const d = await r.json();
     if (d.blad === 'klucz') Haslo.okno();
     if (!Array.isArray(d.zrealizowane)) throw new Error('zła odpowiedź');
