@@ -1,7 +1,7 @@
 'use strict';
 // Zadania (telefon). Zadania zapisują się w pamięci telefonu. „Wyślij do komputera” zapisuje plik
 // *.zadania.txt (JSON), który przez Dysk Google trafia do panelu na komputerze. Nic nie idzie do żadnego serwera.
-const WERSJA_APLIKACJI = 'zadania-v16';
+const WERSJA_APLIKACJI = 'zadania-v17';
 const KLUCZ = 'zadania_tel_v1';
 // adres odbiornika (Google Apps Script) i tajny ciąg – po ich wpisaniu „Wyślij” wysyła zadanie prosto na komputer
 const ADRES_ODBIORU = 'https://script.google.com/macros/s/AKfycbyFdB81jy-kMpj9o5M3HKWncvkgL87MD2BFMMLCFLmZBzqdwfdRC6qfd5-4MEGmoWKAeQ/exec';
@@ -175,7 +175,10 @@ async function wyslij(z) {
   const folder = z.autor && !prywatne ? 'Zadania_od_pracownikow' : 'Zadania_telefon';
   if (ADRES_ODBIORU) {                                       // automatycznie na Dysk Google szefa (panel sam importuje)
     try {
-      await fetch(ADRES_ODBIORU, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ ...dane, klucz: KLUCZ_ODBIORU }) });
+      // v17: odpowiedź serwera jest czytana – „wysłane” dopiero po „ok” (wcześniej także po odmowie)
+      const odp = (await (await fetch(ADRES_ODBIORU, { method: 'POST', body: JSON.stringify({ ...dane, apka: 17, klucz: Haslo.daj() || KLUCZ_ODBIORU }) })).text()).trim();
+      if (odp === 'zly klucz') { Haslo.okno(); toast('Potrzebne hasło. Zadanie czeka w Niewysłane.', true); return 'blad'; }
+      if (odp !== 'ok') { toast('Serwer nie przyjął zadania. Czeka w Niewysłane.', true); return 'blad'; }
       gotowe(); toast('Wysłano. Na komputerze pojawi się w ciągu kilku minut.');
       return true;
     } catch (e) { toast('Nie udało się wysłać (brak internetu?). Zadanie czeka w Niewysłane.', true); return 'blad'; }
@@ -198,8 +201,9 @@ async function wyslij(z) {
 async function odswiezStatusy(glosno) {
   if (!ADRES_ODBIORU || !navigator.onLine) return;
   try {
-    const r = await fetch(`${ADRES_ODBIORU}?klucz=${encodeURIComponent(KLUCZ_ODBIORU)}`, { cache: 'no-store' });
+    const r = await fetch(`${ADRES_ODBIORU}?klucz=${encodeURIComponent(Haslo.daj() || KLUCZ_ODBIORU)}`, { cache: 'no-store' });
     const d = await r.json();
+    if (d.blad === 'klucz') Haslo.okno();
     if (!Array.isArray(d.zrealizowane)) throw new Error('zła odpowiedź');
     const zrob = new Set(d.zrealizowane); let zmiana = 0;
     lista.forEach(z => { const w = zrob.has(z.id); if (!!z.zrealizowano !== w) { z.zrealizowano = w; zmiana++; } });
